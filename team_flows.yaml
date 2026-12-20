@@ -13,7 +13,7 @@
 
 "01":
   title: "Data A: raw packs in, clean token shards out"
-  what: "Rules decide what is clean; one runner cleans, dedups, decontaminates and shards every pack."
+  what: "Rules decide what is clean; Data B's workers clean and shard every part of every pack, and the finish verifies the store for training."
   sections:
     - title: "Rules"
       note: "what counts as clean, proven on gold sets"
@@ -23,36 +23,53 @@
         - {title: "From people to code", dir: row, chain: true, nodes: [
             {label: "Annotators' sheets", icon: people, path: teams/01-data-a/spec_v1/sheets, sub: "medicine sheets"},
             {label: "Harm test", icon: python, path: teams/01-data-a/harmtest, sub: "does a rule hurt good text?"},
-            {label: "Gold sets", icon: check, path: teams/01-data-a/gold, sub: "doc IDs only"},
+            {label: "Gold sets", icon: check, path: teams/01-data-a/gold, sub: "documents two readers agreed on"},
             {label: "build_clean.py", icon: python, path: teams/01-data-a/spec_v1/build, sub: "sheets → clean.py"},
-            {label: "clean.py v1.5", icon: python, path: teams/01-data-a/spec_v1_5/clean.py, sub: "the cleaner", tone: amber}]}
-    - title: "Pipeline"
-      note: "one command: run_pipeline.py --config; streamed on workers in production"
+            {label: "clean.py v1.5", icon: python, path: teams/01-data-a/spec_v1_5/clean.py, sub: "the cleaner the run pins", tone: amber}]}
+    - title: "Production run (streamed)"
+      note: "per part, on Data B's workers, from stages_top1m_<pack>.json; MinHash off and F2 not run, by decision"
       hue: green
-      next: "token shards + manifest"
+      next: "the verified store"
       groups:
-        - {title: "In", w: 0.55, dir: col, nodes: [
-            {label: "Raw Parquet packs", icon: db, sub: "TSAI jobs, 38 packs"},
-            {label: "Approved inputs", icon: doc, path: teams/01-data-a/jobs, sub: "job requests, manifests"}]}
-        - {title: "run_pipeline.py (per part)", w: 2.2, dir: row, chain: true, caption: "every document accounted for: kept, dropped with a reason, or sharded", nodes: [
-            {label: "Clean", icon: filter, path: teams/01-data-a/pipeline/clean_job.py, sub: "clean_job.py"},
-            {label: "Dedup", icon: cut, path: teams/01-data-a/pipeline/apply_dedup.py, sub: "apply_dedup.py"},
-            {label: "F2 decontam", icon: shield, path: teams/01-data-a/pipeline/f2_pool.py, sub: "T09 fingerprints", note: "drops benchmark text"},
-            {label: "Ledger", icon: table, path: teams/01-data-a/pipeline/ledger.py, sub: "one row per doc"},
-            {label: "Shard writer", icon: python, path: teams/01-data-a/shards/shard_writer.py, sub: "T03 tokenizer, shard-v1", tone: amber},
-            {label: "Reconcile + leak", icon: check, path: teams/01-data-a/shards/leak_check.py, sub: "nothing lost or leaked"}]}
+        - {title: "In", w: 0.6, dir: col, nodes: [
+            {label: "Packs", icon: db, path: teams/01-data-a/shards/pack_table.json, sub: "89 registered packs", note: "the run reads the admitted queue"},
+            {label: "Stream worker", icon: server, team: "02", sub: "stream_v1.py: claims a part, runs its stages"},
+            {label: "Part converter", icon: package, team: "02", sub: "the part stage: general, hub or txt to part"}]}
+        - {title: "Stages of a part", w: 1.8, dir: row, chain: true, caption: "every document is kept, dropped with a reason, or left out with its row", nodes: [
+            {label: "Clean", icon: filter, path: teams/01-data-a/pipeline/clean_job.py, sub: "clean_job.py, cleaner v1.5"},
+            {label: "Shards", icon: python, path: teams/01-data-a/shards/run_shards.py, sub: "dictionary shards, shard-v1", tone: amber},
+            {label: "Keep sample", icon: check, path: teams/01-data-a/pipeline/verify_sample.py, sub: "first part of each pack"}]}
+        - {title: "Finish", w: 1.0, dir: col, nodes: [
+            {label: "finish_data_a.py", icon: shield, path: teams/01-data-a/pipeline/finish_data_a.py, sub: "store check, verify, S3 read-back", note: "writes the finish receipt"},
+            {label: "verify_shards.py", icon: check, path: teams/01-data-a/shards/verify_shards.py, sub: "--final on the sampled parts"}]}
     - title: "Out and downstream"
       note: "what other teams read"
       hue: purple
       groups:
         - {title: "Committed outputs", dir: row, nodes: [
             {label: "Token shards", icon: layers, path: teams/01-data-a/shards/shard_format_v1.md, sub: "shard_format_v1"},
-            {label: "pipeline_manifest.json", icon: doc, path: teams/01-data-a/pipeline, sub: "hashes, counts"},
+            {label: "Store + finish receipt", icon: db, sub: "what ran: parts, documents, counts"},
+            {label: "Run of record", icon: doc, path: teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record, sub: "config and provenance pins", note: "no counts"},
             {label: "Data mix", icon: gauge, path: teams/01-data-a/mix, sub: "weights per source"}]}
         - {title: "Read by", dir: row, nodes: [
-            {label: "Training run", icon: gpu, team: "07", sub: "main run reads shards"},
-            {label: "Architecture", icon: brain, team: "05", sub: "trains the arms"},
+            {label: "Loader", icon: layers, team: "06", sub: "reads the shards (frozen view, #1996)"},
+            {label: "Training run", icon: gpu, team: "07", sub: "main run, through the loader"},
+            {label: "Architecture", icon: brain, team: "05", sub: "held-out validation shards"},
             {label: "Post-training", icon: chat, team: "10", sub: "shard-v1 fields"}]}
+    - title: "Local runner and audit"
+      note: "run_pipeline.py --config, for trials; its dedup, F2 and leak steps are not in the production run"
+      separate: "a separate flow: not a stage of the production run"
+      hue: amber
+      groups:
+        - {title: "run_pipeline.py (per part)", w: 2.2, dir: row, chain: true, nodes: [
+            {label: "Clean", icon: filter, path: teams/01-data-a/pipeline/clean_job.py, sub: "clean_job.py"},
+            {label: "Dedup", icon: cut, path: teams/01-data-a/pipeline/apply_dedup.py, sub: "MinHash off in production"},
+            {label: "F2 decontam", icon: shield, path: teams/01-data-a/pipeline/f2_pool.py, sub: "T09 fingerprints; not run in production"},
+            {label: "Ledger", icon: table, path: teams/01-data-a/pipeline/ledger.py, sub: "one row per doc"},
+            {label: "Shard writer", icon: python, path: teams/01-data-a/shards/shard_writer.py, sub: "shard-v1"},
+            {label: "Reconcile + leak", icon: check, path: teams/01-data-a/shards/leak_check.py, sub: "leak check not in production (#1990)"}]}
+        - {title: "Audit", w: 0.6, dir: col, nodes: [
+            {label: "check_shard.py", icon: check, path: teams/01-data-a/audit/check_shard.py, sub: "independent shard audit"}]}
 
 "02":
   title: "Data B: Indic and code sources, streamed into shards"

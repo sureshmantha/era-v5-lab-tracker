@@ -65,6 +65,8 @@ a.node:hover{border-color:var(--S);box-shadow:0 0 0 2px color-mix(in srgb,var(--
 .cap{display:inline-block;margin-top:8px;background:var(--T);border-radius:8px;padding:3px 10px;font-size:12.5px;color:var(--D)}
 .link{display:flex;justify-content:center;align-items:center;gap:10px;height:46px;font-weight:700;color:var(--navy);font-size:15px}
 .link svg{width:22px;height:40px}
+.apart{display:flex;align-items:center;gap:12px;height:46px;margin:6px 0;color:var(--navy);font-size:14px;font-style:italic}
+.apart::before,.apart::after{content:"";flex:1;border-top:2px dashed #b9c4d3}
 .foot{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin-top:14px}
 .box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:12.5px}
 .box h3{margin:0 0 6px;font-size:13.5px;color:var(--navy)}
@@ -165,7 +167,8 @@ function teamView(t){
     h+=`<section class="band" style="--T:var(--${hue});--S:var(--${hue}S);--D:var(--${hue}D)">
       <div class="bhead"><span class="pill"><em>${i+1}</em>${esc(s.title)}${s.note?` <small>(${esc(s.note)})</small>`:''}</span></div>
       <div class="groups" style="grid-template-columns:${cols}">${s.groups.map(group).join('')}</div></section>`;
-    if(i<T.sections.length-1)h+=`<div class="link">${BIG_D}<span>${esc(s.next||'')}</span></div>`;
+    const n=T.sections[i+1];   // a section with `separate` is not fed by the one above: a dashed divider, not an arrow
+    if(n)h+=n.separate?`<div class="apart"><span>${esc(n.separate)}</span></div>`:`<div class="link">${BIG_D}<span>${esc(s.next||'')}</span></div>`;
   });
   const nd=T.not_drawn;
   h+=`<div class="foot"><div class="box"><h3>In the team folder but not on this diagram (${nd.length})</h3>${nd.length?nd.map(f=>`<a class="fchip" href="${f.url}" target="_blank" title="last change ${f.date}, ${f.nfiles} files">${f.new?'<span class="new">new</span>':''}<span class="mono">${esc(f.name)}/</span></a>`).join(''):'<span class="muted">Everything is drawn.</span>'}</div>
